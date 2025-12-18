@@ -1,0 +1,190 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ===== UTILISATEURS =====
+model User {
+  id           String   @id @default(uuid())
+  phoneNumber  String   @unique @map("phone_number")
+  name         String
+  role         UserRole @default(STUDENT)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  
+  enrollments  Enrollment[]
+  teacherClasses Class[] @relation("TeacherClasses")
+  submissions  Submission[]
+  quizResponses QuizResponse[]
+  
+  @@map("users")
+}
+
+enum UserRole {
+  STUDENT
+  TEACHER
+  COORDINATOR
+  ADMIN
+}
+
+// ===== MODULES & CLASSES =====
+model Module {
+  id          String   @id @default(uuid())
+  name        String
+  code        String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  
+  classes      Class[]
+  competencies Competency[]
+  
+  @@map("modules")
+}
+
+model Class {
+  id          String   @id @default(uuid())
+  name        String
+  code        String   @unique
+  accessCode  String   @unique @map("access_code")
+  description String?
+  moduleId    String   @map("module_id")
+  teacherId   String   @map("teacher_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  
+  module      Module      @relation(fields: [moduleId], references: [id])
+  teacher     User        @relation("TeacherClasses", fields: [teacherId], references: [id])
+  enrollments Enrollment[]
+  activities  Activity[]
+  
+  @@map("classes")
+}
+
+model Enrollment {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  classId    String   @map("class_id")
+  joinedVia  String   @map("joined_via")
+  joinedAt   DateTime @default(now()) @map("joined_at")
+  
+  user       User     @relation(fields: [userId], references: [id])
+  class      Class    @relation(fields: [classId], references: [id])
+  
+  @@unique([userId, classId])
+  @@map("enrollments")
+}
+
+// ===== COMPÉTENCES =====
+model Competency {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  description String?
+  axisNumber  Int      @map("axis_number")
+  moduleId    String   @map("module_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  
+  module      Module              @relation(fields: [moduleId], references: [id])
+  activities  ActivityCompetency[]
+  masteries   CompetencyMastery[]
+  
+  @@map("competencies")
+}
+
+model CompetencyMastery {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  competencyId   String   @map("competency_id")
+  masteryLevel   Int      @default(0) @map("mastery_level")
+  lastEvaluated  DateTime @default(now()) @map("last_evaluated")
+  
+  competency     Competency @relation(fields: [competencyId], references: [id])
+  
+  @@unique([userId, competencyId])
+  @@map("competency_masteries")
+}
+
+// ===== ACTIVITÉS =====
+model Activity {
+  id          String       @id @default(uuid())
+  title       String
+  description String?
+  type        ActivityType
+  content     Json
+  classId     String       @map("class_id")
+  isLive      Boolean      @default(false) @map("is_live")
+  isShared    Boolean      @default(false) @map("is_shared")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  
+  class        Class                @relation(fields: [classId], references: [id])
+  competencies ActivityCompetency[]
+  submissions  Submission[]
+  quizSessions QuizSession[]
+  
+  @@map("activities")
+}
+
+enum ActivityType {
+  QUIZ
+  SITUATION_ADMIN
+  EXERCISE
+  DISCUSSION
+}
+
+model ActivityCompetency {
+  activityId   String
+  competencyId String
+  
+  activity     Activity   @relation(fields: [activityId], references: [id])
+  competency   Competency @relation(fields: [competencyId], references: [id])
+  
+  @@id([activityId, competencyId])
+  @@map("activity_competencies")
+}
+
+// ===== QUIZ LIVE =====
+model QuizSession {
+  id          String   @id @default(uuid())
+  activityId  String   @map("activity_id")
+  liveCode    String   @unique @map("live_code")
+  startedAt   DateTime @default(now()) @map("started_at")
+  endedAt     DateTime? @map("ended_at")
+  
+  activity    Activity       @relation(fields: [activityId], references: [id])
+  responses   QuizResponse[]
+  
+  @@map("quiz_sessions")
+}
+
+model QuizResponse {
+  id         String   @id @default(uuid())
+  sessionId  String   @map("session_id")
+  userId     String   @map("user_id")
+  answers    Json
+  score      Int?
+  submittedAt DateTime @default(now()) @map("submitted_at")
+  
+  session    QuizSession @relation(fields: [sessionId], references: [id])
+  user       User        @relation(fields: [userId], references: [id])
+  
+  @@map("quiz_responses")
+}
+
+// ===== SOUMISSIONS =====
+model Submission {
+  id          String   @id @default(uuid())
+  activityId  String   @map("activity_id")
+  userId      String   @map("user_id")
+  content     Json
+  feedback    String?
+  score       Int?
+  submittedAt DateTime @default(now()) @map("submitted_at")
+  
+  activity    Activity @relation(fields: [activityId], references: [id])
+  user        User     @relation(fields: [userId], references: [id])
+  
+  @@map("submissions")
+}
